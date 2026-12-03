@@ -47,6 +47,23 @@ jobs:
           APPS_SCRIPT_SECRET: ${{ secrets.APPS_SCRIPT_SECRET }}
         run: python cloud_record.py --test-minutes "${{ github.event.inputs.test_minutes || '0' }}"
 
+      - name: Name the audio file by date
+        if: always()
+        run: |
+          d=$(TZ=Asia/Singapore date +%F)
+          echo "AUDIO_DATE=$d" >> "$GITHUB_ENV"
+          if [ -f work/recording.mp3 ]; then mv work/recording.mp3 "work/melody-$d.mp3"; fi
+
+      - name: Keep the audio for 30 days (download from this run's page)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audio-${{ env.AUDIO_DATE }}
+          path: work/*.mp3
+          if-no-files-found: ignore
+          retention-days: 30
+          compression-level: 0
+
       - name: Save run details (no transcript, no audio)
         if: always()
         uses: actions/upload-artifact@v4
