@@ -90,9 +90,11 @@ def describe(name, cat_label, rows, err, used, loose):
 
 def cat_code(label):
     l = (label or "").lower()
+    if "bukan" in l or not l.strip():
+        return None, label or "Bukan QUEST3+"
     if "kosmetik" in l or "cosmetic" in l:
         return 2, "Kosmetik"
-    if "farma" in l or "pharma" in l or "ubat" in l:
+    if "farma" in l or "pharma" in l:
         return 1, "Farmaseutikal"
     return None, label or "Bukan QUEST3+"
 
