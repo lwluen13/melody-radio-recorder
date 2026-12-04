@@ -78,7 +78,8 @@ def describe(name, cat_label, rows, err, used, loose):
         return f"Carian QUEST3+ gagal ({err}). Sila semak sendiri: '{name}'."
     if not rows:
         return (f"Tiada padanan untuk '{name}' dalam QUEST3+ ({cat_label}). "
-                "Bukan bukti tidak berdaftar: ejaan transkrip mungkin salah. Sila semak sendiri.")
+                "Bukan bukti tidak berdaftar: ejaan transkrip mungkin salah. Sila semak sendiri, "
+                "dan beritahu Claude ejaan sebenar supaya ia ditambah ke senarai Nama Produk Disahkan.")
     head = f"{len(rows)} padanan ({cat_label}) untuk '{used}'"
     if loose:
         head += f" (carian dipendekkan daripada '{name}', semak padanan dengan teliti)"
