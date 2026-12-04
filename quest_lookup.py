@@ -47,7 +47,7 @@ def quest_search(text, cat, by_number=False):
         cells = [html.unescape(re.sub(r"<[^>]+>", " ", c)) for c in
                  re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S | re.I)]
         cells = [re.sub(r"\s+", " ", c).strip() for c in cells]
-        if len(cells) >= 4 and cells[1]:
+        if len(cells) >= 4 and cells[0].isdigit() and cells[1]:
             rows.append((cells[1], cells[2], cells[3]))
     return rows, None
 
