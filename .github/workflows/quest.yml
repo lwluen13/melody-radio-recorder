@@ -1,0 +1,48 @@
+name: QUEST3+ lookup for screened ads
+
+on:
+  schedule:
+    # 04:20 UTC = 12:20pm Singapore time, after the 11:45 Claude screening.
+    # 06:20 UTC = 2:20pm, a second pass for rows added late. Rows already done are skipped.
+    - cron: "20 4 * * 1-5"
+    - cron: "20 6 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      test_name:
+        description: "Test: product name to search (leave empty to process today's Sheet rows)"
+        default: ""
+      test_cat:
+        description: "Test: 1 = Pharmaceutical, 2 = Cosmetic"
+        default: "1"
+      date:
+        description: "Sheet date to process, YYYY-MM-DD (empty = today)"
+        default: ""
+
+concurrency:
+  group: quest-lookup
+  cancel-in-progress: false
+
+jobs:
+  lookup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: Test search
+        if: ${{ github.event.inputs.test_name != '' && github.event.inputs.test_name != null }}
+        run: python quest_lookup.py --test "${{ github.event.inputs.test_name }}" --cat "${{ github.event.inputs.test_cat }}"
+      - name: Look up today's rows and write to the Sheet
+        if: ${{ github.event.inputs.test_name == '' || github.event.inputs.test_name == null }}
+        env:
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          APPS_SCRIPT_SECRET: ${{ secrets.APPS_SCRIPT_SECRET }}
+        run: |
+          if [ -n "${{ github.event.inputs.date }}" ]; then
+            python quest_lookup.py --date "${{ github.event.inputs.date }}"
+          else
+            python quest_lookup.py
+          fi
