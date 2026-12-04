@@ -64,3 +64,8 @@ function writeQuestResults(results) {
 function reply(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
+
+// Run this once from the editor (Run button) to give the script permission to use the Sheet.
+function izinSheet() {
+  Logger.log('Sheet OK: ' + SpreadsheetApp.openById(SHEET_ID).getName());
+}
