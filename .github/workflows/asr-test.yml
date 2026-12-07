@@ -1,0 +1,41 @@
+name: Speech-to-text settings test
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run ID of a recording day (from the run's web address)"
+        required: true
+      artifact:
+        description: "Artifact name, e.g. audio-2026-12-07"
+        required: true
+      clips:
+        description: "Clips to test, offsets from 10:00, space separated"
+        default: "00:58:10-00:58:50"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-asrtest-v1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ github.event.inputs.artifact }}
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: audio
+      - run: python tools/asr_test.py audio/*.mp3 ${{ github.event.inputs.clips }}
