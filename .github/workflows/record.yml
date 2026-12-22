@@ -6,6 +6,11 @@ on:
     # jobs 1 to 2.5 hours late (seen up to 2h20m), so we ask for a very early start.
     # The script then waits until 10:00 Singapore time before it records.
     - cron: "15 22 * * 0-4"
+    # Backup starts in case GitHub delays or drops the first one (on 22 Dec 2026 it started
+    # 5 hours late and missed the whole hour). 23:45 UTC = 07:45, 01:15 UTC = 09:15 Singapore.
+    # Only one run records each day: the others see a successful run today and stop.
+    - cron: "45 23 * * 0-4"
+    - cron: "15 1 * * 1-5"
   workflow_dispatch:
     inputs:
       test_minutes:
@@ -14,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: melody-record
@@ -26,36 +32,55 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Skip if today is already recorded
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          today=$(TZ=Asia/Singapore date +%F)
+          done=$(gh run list -R "$GITHUB_REPOSITORY" --workflow record.yml --event schedule --status success --limit 20 \
+                 --json databaseId,createdAt --jq '.[] | select(.databaseId != '"$GITHUB_RUN_ID"') | .createdAt' \
+                 | while read t; do TZ=Asia/Singapore date -d "$t" +%F; done | grep -c "^$today$" || true)
+          if [ "$done" -gt 0 ]; then
+            echo "Today ($today) was already recorded by an earlier run. Nothing to do."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+
       - uses: actions/setup-python@v5
+        if: env.SKIP != '1'
         with:
           python-version: "3.11"
 
       - uses: actions/cache@v4
+        if: env.SKIP != '1'
         with:
           path: ~/.cache/huggingface
           key: whisper-model-small-v1
           
       - name: Install ffmpeg
+        if: env.SKIP != '1'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
         
       - name: Install packages
+        if: env.SKIP != '1'
         run: pip install -r requirements.txt
 
       - name: Record, transcribe and upload
+        if: env.SKIP != '1'
         env:
           APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
           APPS_SCRIPT_SECRET: ${{ secrets.APPS_SCRIPT_SECRET }}
         run: python cloud_record.py --test-minutes "${{ github.event.inputs.test_minutes || '0' }}"
 
       - name: Name the audio file by date
-        if: always()
+        if: always() && env.SKIP != '1'
         run: |
           d=$(TZ=Asia/Singapore date +%F)
           echo "AUDIO_DATE=$d" >> "$GITHUB_ENV"
           if [ -f work/recording.mp3 ]; then mv work/recording.mp3 "work/melody-$d.mp3"; fi
 
       - name: Keep the audio for 30 days (download from this run's page)
-        if: always()
+        if: always() && env.SKIP != '1'
         uses: actions/upload-artifact@v4
         with:
           name: audio-${{ env.AUDIO_DATE }}
@@ -65,7 +90,7 @@ jobs:
           compression-level: 0
 
       - name: Save run details (no transcript, no audio)
-        if: always()
+        if: always() && env.SKIP != '1'
         uses: actions/upload-artifact@v4
         with:
           name: manifest
@@ -74,7 +99,7 @@ jobs:
           retention-days: 14
 
       - name: Keep the schedule alive
-        if: always()
+        if: always() && env.SKIP != '1'
         run: |
           date -u +"last run %Y-%m-%d %H:%M UTC" > heartbeat.txt
           git config user.name "github-actions"
