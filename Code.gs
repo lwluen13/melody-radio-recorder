@@ -69,3 +69,52 @@ function reply(o) {
 function izinSheet() {
   Logger.log('Sheet OK: ' + SpreadsheetApp.openById(SHEET_ID).getName());
 }
+
+// ---------------------------------------------------------------------------
+// On-time start for the GitHub recorder.
+// GitHub's own schedule can start hours late, so this Apps Script timer presses
+// "Run workflow" on the recorder every weekday at about 9:15am Malaysia time.
+// Needs a GitHub fine-grained token (repo melody-radio-recorder, Actions: Read and write)
+// saved in Project Settings > Script properties as GITHUB_TOKEN.
+const GH_REPO = 'lwluen13/melody-radio-recorder';
+
+function startRecorder() {
+  const day = Number(Utilities.formatDate(new Date(), 'Asia/Singapore', 'u')); // 1 = Mon ... 7 = Sun
+  if (day > 5) return;
+  const r = githubCall_('post', '/actions/workflows/record.yml/dispatches',
+                        { ref: 'main', inputs: { test_minutes: '0' } });
+  if (r.getResponseCode() !== 204) {
+    throw new Error('GitHub refused to start the recorder (' + r.getResponseCode() + '): ' +
+                    r.getContentText().slice(0, 300));
+  }
+}
+
+// Run once from the editor: sets the weekday 9:15am timer and checks the token.
+function pasangJamRakaman() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'startRecorder') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('startRecorder').timeBased().everyDays(1).atHour(9).nearMinute(15)
+    .inTimezone('Asia/Singapore').create();
+  ujiToken();
+  Logger.log('Timer set: every day about 9:15am Malaysia time (weekends are skipped).');
+}
+
+// Checks the GitHub token can see the recorder, without starting a recording.
+function ujiToken() {
+  const r = githubCall_('get', '/actions/workflows/record.yml');
+  if (r.getResponseCode() !== 200) {
+    throw new Error('Token check failed (' + r.getResponseCode() + '): ' + r.getContentText().slice(0, 300));
+  }
+  Logger.log('Token OK: ' + JSON.parse(r.getContentText()).name);
+}
+
+function githubCall_(method, path, body) {
+  const token = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
+  if (!token) throw new Error('GITHUB_TOKEN is missing: add it in Project Settings > Script properties.');
+  const opt = { method: method, muteHttpExceptions: true,
+                headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+                           'X-GitHub-Api-Version': '2022-11-28' } };
+  if (body) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(body); }
+  return UrlFetchApp.fetch('https://api.github.com/repos/' + GH_REPO + path, opt);
+}
